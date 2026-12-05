@@ -10622,5 +10622,29 @@
 "description": "",
 "hr_zones": "[2696, 1061, 234, 0, 0]",
 "streak": 6
+},
+{
+"run_id": 21224863614,
+"name": "Evening Crossfit",
+"distance": 0.0,
+"moving_time": "1:09:29",
+"elapsed_time": "1:09:29",
+"type": "Workout",
+"start_date": "2026-12-04 10:32:18+00:00",
+"start_date_local": "2026-12-04 18:32:18",
+"location_country": null,
+"summary_polyline": "",
+"average_heartrate": 132.5,
+"max_heartrate": 159.0,
+"average_speed": 0.0,
+"calories": 628.0,
+"elevation_gain": 0.0,
+"source": "strava",
+"subtype": "Crossfit",
+"suffer_score": 45.0,
+"device_name": "Apple Watch Series 6",
+"description": "",
+"hr_zones": "[1180, 2348, 641, 0, 0]",
+"streak": 1
 }
 ]
