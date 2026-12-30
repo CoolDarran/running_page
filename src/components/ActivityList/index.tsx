@@ -46,7 +46,9 @@ import {
   type SplitGradientSpec,
 } from '@/components/Dashboard/HeatmapShared';
 
-type IntervalType = 'year' | 'month' | 'week' | 'day' | 'life';
+import type { ReceiptSpan } from '@/components/WorkoutReceipt/types';
+
+type IntervalType = 'year' | 'month' | 'week' | 'day' | 'receipt' | 'life';
 type ChartMetric = 'hours' | 'kcal' | 'km';
 type MonthViewMode = 'calendar' | 'bar';
 type YearViewMode = 'bar' | 'heatmap';
@@ -57,8 +59,12 @@ const INTERVAL_TABS: Array<{ key: IntervalType; label: string }> = [
   { key: 'month', label: '按月' },
   { key: 'week', label: '按周' },
   { key: 'day', label: '按日' },
+  { key: 'receipt', label: '分享卡' },
   { key: 'life', label: '海报' },
 ];
+
+const loadWorkoutReceipt = () => import('@/components/WorkoutReceipt');
+const WorkoutReceiptStudio = lazy(loadWorkoutReceipt);
 
 const POSTER_MODES: Array<{ key: PosterKind; label: string }> = [
   { key: 'mol', label: '人生月历' },
@@ -193,7 +199,7 @@ function buildPeriodSummaries(
   sportFilter: string,
   taxonomyMode: TaxonomyMode
 ): PeriodSummary[] {
-  if (interval === 'life') return [];
+  if (interval === 'life' || interval === 'receipt') return [];
 
   const map = new Map<string, PeriodSummary>();
 
@@ -493,15 +499,40 @@ const MonthCalendarGrid = React.memo(
   }
 );
 
+const ReceiptMiniIcon = () => (
+  <svg
+    width="13"
+    height="13"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3.5 2.25h9v11.5l-1.5-1-1.5 1-1.5-1-1.5 1-1.5-1-1.5 1V2.25Z"
+      stroke="currentColor"
+      strokeWidth="1.35"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M5.75 5.5h4.5M5.75 8h4.5M5.75 10.5h2.75"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 const YearHeatmapRow = React.memo(
   ({
     item,
     taxonomyMode,
     onHoverDay,
+    onGenerateReceipt,
   }: {
     item: PeriodSummary;
     taxonomyMode: TaxonomyMode;
     onHoverDay: (_hovered: HoveredDayState | null) => void;
+    onGenerateReceipt: (_span: ReceiptSpan, _period: string) => void;
   }) => {
     const rawId = useId();
     const gradientPrefix = `yw-${item.period}-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -564,21 +595,26 @@ const YearHeatmapRow = React.memo(
     return (
       <div className={styles.heatmapWallRow}>
         <div className={styles.heatmapWallMeta}>
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono-num text-sm font-bold tracking-tight">
               {item.period}
             </span>
-            <span
-              className="font-mono-num text-[11px]"
-              style={{ color: 'var(--color-text-muted)' }}
+            <button
+              type="button"
+              className={`${styles.receiptShortcut} ${styles.receiptShortcutInline}`}
+              onClick={() => onGenerateReceipt('year', item.period)}
+              aria-label={`生成 ${item.period} 年度运动分享卡`}
+              title={`生成 ${item.period} 年度运动分享卡`}
             >
-              {item.activeDays} 天 · {item.count} 次
-            </span>
+              <ReceiptMiniIcon />
+              <span>分享卡</span>
+            </button>
           </div>
           <div
             className="font-mono-num text-[11px]"
             style={{ color: 'var(--color-text-muted)' }}
           >
+            {item.activeDays} 天 · {item.count} 次 ·{' '}
             {totalHours >= 10
               ? `${totalHours.toFixed(0)}h`
               : `${totalHours.toFixed(1)}h`}
@@ -677,10 +713,12 @@ const YearHeatmapWall = ({
   summaries,
   taxonomyMode,
   onHoverDay,
+  onGenerateReceipt,
 }: {
   summaries: PeriodSummary[];
   taxonomyMode: TaxonomyMode;
   onHoverDay: (_hovered: HoveredDayState | null) => void;
+  onGenerateReceipt: (_span: ReceiptSpan, _period: string) => void;
 }) => {
   const { totalActiveDays, activeSports, multiSportDays, sampleSplitBg } =
     useMemo(() => {
@@ -796,6 +834,7 @@ const YearHeatmapWall = ({
               item={item}
               taxonomyMode={taxonomyMode}
               onHoverDay={onHoverDay}
+              onGenerateReceipt={onGenerateReceipt}
             />
           ))}
         </div>
@@ -810,9 +849,9 @@ interface PeriodCardProps {
   metric: ChartMetric;
   monthView: MonthViewMode;
   accentColor: string;
-  deferRender: boolean;
   taxonomyMode: TaxonomyMode;
   onHoverDay: (_hovered: HoveredDayState | null) => void;
+  onGenerateReceipt: (_span: ReceiptSpan, _period: string) => void;
 }
 
 const PeriodCard = React.memo(
@@ -822,9 +861,9 @@ const PeriodCard = React.memo(
     metric,
     monthView,
     accentColor,
-    deferRender,
     taxonomyMode,
     onHoverDay,
+    onGenerateReceipt,
   }: PeriodCardProps) => {
     const [showRoute, setShowRoute] = useState(false);
     const hasGps =
@@ -853,9 +892,7 @@ const PeriodCard = React.memo(
     const chartLabels = getBucketLabels(interval, chartValues.length);
 
     return (
-      <article
-        className={`${styles.periodCard} ${deferRender ? 'mwg-deferred-card' : ''}`}
-      >
+      <article className={styles.periodCard}>
         <header className={styles.cardHeader}>
           <h3 className="font-mono-num text-base font-bold tracking-tight">
             {item.period}
@@ -870,217 +907,238 @@ const PeriodCard = React.memo(
           </span>
         </header>
 
-        <dl className={styles.metricGrid}>
-          <div>
-            <dt
-              className="text-xs"
-              style={{ color: 'var(--color-text-muted)' }}
-            >
-              时长
-            </dt>
-            <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-              {totalHours >= 10
-                ? `${totalHours.toFixed(1)}h`
-                : formatDurationShort(item.totalMinutes)}
-            </dd>
-          </div>
-
-          {item.totalCalories > 0 && (
+        <div className={styles.cardMetrics}>
+          <dl className={styles.metricGrid}>
             <div>
               <dt
                 className="text-xs"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                消耗
+                时长
               </dt>
               <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {item.totalCalories >= 10000
-                  ? `${(item.totalCalories / 1000).toFixed(1)}k`
-                  : Math.round(item.totalCalories).toLocaleString()}{' '}
-                <span
-                  className="text-[11px] font-normal"
+                {totalHours >= 10
+                  ? `${totalHours.toFixed(1)}h`
+                  : formatDurationShort(item.totalMinutes)}
+              </dd>
+            </div>
+
+            {item.totalCalories > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
-                  kcal
-                </span>
-              </dd>
-            </div>
-          )}
-
-          {interval === 'week' && item.totalTrimp > 0 && (
-            <div>
-              <dt
-                className="text-xs"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                周 TRIMP
-              </dt>
-              <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {Math.round(item.totalTrimp).toLocaleString()}
-              </dd>
-            </div>
-          )}
-
-          {(interval === 'month' || interval === 'year') && avgTrimp > 0 && (
-            <div>
-              <dt
-                className="text-xs"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                均 TRIMP
-              </dt>
-              <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {avgTrimp}
-              </dd>
-            </div>
-          )}
-
-          {avgHr > 0 && (
-            <div>
-              <dt
-                className="text-xs"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                均/峰心率
-              </dt>
-              <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {avgHr}
-                {item.peakHr > 0 && (
+                  消耗
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {item.totalCalories >= 10000
+                    ? `${(item.totalCalories / 1000).toFixed(1)}k`
+                    : Math.round(item.totalCalories).toLocaleString()}{' '}
                   <span
-                    className="text-xs font-normal"
-                    style={{
-                      color:
-                        item.peakHr >= 175
-                          ? '#ea580c'
-                          : 'var(--color-text-muted)',
-                    }}
-                  >
-                    /{item.peakHr}
-                  </span>
-                )}
-              </dd>
-            </div>
-          )}
-
-          {item.totalDistanceKm > 0 && (
-            <div>
-              <dt
-                className="text-xs"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                距离
-              </dt>
-              <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {item.totalDistanceKm.toFixed(1)} {DIST_UNIT}
-              </dd>
-            </div>
-          )}
-
-          {SHOW_ELEVATION_GAIN && item.totalElevationM > 0 && (
-            <div>
-              <dt
-                className="text-xs"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                爬升
-              </dt>
-              <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {Math.round(item.totalElevationM)} {ELEV_UNIT}
-              </dd>
-            </div>
-          )}
-
-          {avgSpeedMps > 0 && item.totalDistanceKm > 0 && (
-            <div>
-              <dt
-                className="text-xs"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                配速
-              </dt>
-              <dd className="font-mono-num mt-0.5 text-sm font-semibold">
-                {formatPace(avgSpeedMps)}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        {interval === 'week' && (
-          <div className={styles.goalStrip} aria-label="周训练目标达成状态">
-            <span
-              className={styles.goalChip}
-              data-hit={hitFloorDays}
-              title={`保底出勤目标：每周 ≥ ${TRAINING_GOALS.weeklyFloorDays} 天`}
-            >
-              {hitFloorDays
-                ? `✓ 保底 ≥${TRAINING_GOALS.weeklyFloorDays}天`
-                : `保底 ${item.activeDays}/${TRAINING_GOALS.weeklyFloorDays}天`}
-            </span>
-            <span
-              className={styles.goalChip}
-              data-hit={hitFatLossKcal}
-              title={`减脂周主动消耗目标：≥ ${TRAINING_GOALS.weeklyTargetKcal.toLocaleString()} kcal`}
-            >
-              {hitFatLossKcal
-                ? `✓ 减脂 ≥${TRAINING_GOALS.weeklyTargetKcal.toLocaleString()} kcal`
-                : `减脂 ${Math.round(item.totalCalories).toLocaleString()}/${TRAINING_GOALS.weeklyTargetKcal.toLocaleString()} kcal`}
-            </span>
-          </div>
-        )}
-
-        {interval === 'month' && monthView === 'calendar' ? (
-          <MonthCalendarGrid
-            period={item.period}
-            byDate={item.byDate}
-            taxonomyMode={taxonomyMode}
-            onHoverDay={onHoverDay}
-          />
-        ) : (
-          interval !== 'day' &&
-          chartValues.length > 0 && (
-            <MiniSparkBars
-              values={chartValues}
-              labels={chartLabels}
-              unit={chartUnit}
-              color={accentColor}
-            />
-          )
-        )}
-
-        {interval === 'day' && item.activities.length > 0 && (
-          <ul
-            className="space-y-1 border-t pt-2.5 text-xs"
-            style={{ borderColor: 'var(--color-border)' }}
-          >
-            {item.activities.map((a) => {
-              const m = getSportMeta(getActivityCategory(a, taxonomyMode));
-              return (
-                <li
-                  key={a.run_id}
-                  className="flex items-center justify-between gap-2"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: m.color }}
-                    />
-                    <span className="truncate">{a.name}</span>
-                  </span>
-                  <span
-                    className="font-mono-num shrink-0"
+                    className="text-[11px] font-normal"
                     style={{ color: 'var(--color-text-muted)' }}
                   >
-                    {formatDurationShort(getActivityMinutes(a))}
+                    kcal
                   </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                </dd>
+              </div>
+            )}
 
-        {hasGps && (
-          <footer className={styles.cardFooter}>
+            {interval === 'week' && item.totalTrimp > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  周 TRIMP
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {Math.round(item.totalTrimp).toLocaleString()}
+                </dd>
+              </div>
+            )}
+
+            {(interval === 'month' || interval === 'year') && avgTrimp > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  均 TRIMP
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {avgTrimp}
+                </dd>
+              </div>
+            )}
+
+            {avgHr > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  均/峰心率
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {avgHr}
+                  {item.peakHr > 0 && (
+                    <span
+                      className="text-xs font-normal"
+                      style={{
+                        color:
+                          item.peakHr >= 175
+                            ? '#ea580c'
+                            : 'var(--color-text-muted)',
+                      }}
+                    >
+                      /{item.peakHr}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            )}
+
+            {item.totalDistanceKm > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  距离
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {item.totalDistanceKm.toFixed(1)} {DIST_UNIT}
+                </dd>
+              </div>
+            )}
+
+            {SHOW_ELEVATION_GAIN && item.totalElevationM > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  爬升
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {Math.round(item.totalElevationM)} {ELEV_UNIT}
+                </dd>
+              </div>
+            )}
+
+            {avgSpeedMps > 0 && item.totalDistanceKm > 0 && (
+              <div>
+                <dt
+                  className="text-xs"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  配速
+                </dt>
+                <dd className="font-mono-num mt-0.5 text-sm font-semibold">
+                  {formatPace(avgSpeedMps)}
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          {interval === 'week' && (
+            <div className={styles.goalStrip} aria-label="周训练目标达成状态">
+              <span
+                className={styles.goalChip}
+                data-hit={hitFloorDays}
+                title={`保底出勤目标：每周 ≥ ${TRAINING_GOALS.weeklyFloorDays} 天`}
+              >
+                {hitFloorDays
+                  ? `✓ 保底 ≥${TRAINING_GOALS.weeklyFloorDays}天`
+                  : `保底 ${item.activeDays}/${TRAINING_GOALS.weeklyFloorDays}天`}
+              </span>
+              <span
+                className={styles.goalChip}
+                data-hit={hitFatLossKcal}
+                title={`减脂周主动消耗目标：≥ ${TRAINING_GOALS.weeklyTargetKcal.toLocaleString()} kcal`}
+              >
+                {hitFatLossKcal
+                  ? `✓ 减脂 ≥${TRAINING_GOALS.weeklyTargetKcal.toLocaleString()} kcal`
+                  : `减脂 ${Math.round(item.totalCalories).toLocaleString()}/${TRAINING_GOALS.weeklyTargetKcal.toLocaleString()} kcal`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.cardVisual}>
+          {interval === 'month' && monthView === 'calendar' ? (
+            <MonthCalendarGrid
+              period={item.period}
+              byDate={item.byDate}
+              taxonomyMode={taxonomyMode}
+              onHoverDay={onHoverDay}
+            />
+          ) : (
+            interval !== 'day' &&
+            chartValues.length > 0 && (
+              <MiniSparkBars
+                values={chartValues}
+                labels={chartLabels}
+                unit={chartUnit}
+                color={accentColor}
+              />
+            )
+          )}
+
+          {interval === 'day' && item.activities.length > 0 && (
+            <ul
+              className="space-y-1 border-t pt-2.5 text-xs"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
+              {item.activities.map((a) => {
+                const m = getSportMeta(getActivityCategory(a, taxonomyMode));
+                return (
+                  <li
+                    key={a.run_id}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: m.color }}
+                      />
+                      <span className="truncate">{a.name}</span>
+                    </span>
+                    <span
+                      className="font-mono-num shrink-0"
+                      style={{ color: 'var(--color-text-muted)' }}
+                    >
+                      {formatDurationShort(getActivityMinutes(a))}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {showRoute && hasGps && (
+            <div className={styles.routePreviewBox}>
+              <Suspense
+                fallback={
+                  <span
+                    className="text-xs"
+                    style={{ color: 'var(--color-text-muted)' }}
+                  >
+                    加载轨迹…
+                  </span>
+                }
+              >
+                <RoutePreview activities={item.activities} />
+              </Suspense>
+            </div>
+          )}
+        </div>
+
+        <footer className={styles.cardFooter}>
+          {hasGps && (
             <button
               type="button"
               onClick={() => setShowRoute((v) => !v)}
@@ -1089,25 +1147,19 @@ const PeriodCard = React.memo(
             >
               {showRoute ? '收起轨迹预览' : '查看 GPS 轨迹'}
             </button>
-          </footer>
-        )}
-
-        {showRoute && hasGps && (
-          <div className={styles.routePreviewBox}>
-            <Suspense
-              fallback={
-                <span
-                  className="text-xs"
-                  style={{ color: 'var(--color-text-muted)' }}
-                >
-                  加载轨迹…
-                </span>
-              }
-            >
-              <RoutePreview activities={item.activities} />
-            </Suspense>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            className={styles.receiptShortcut}
+            onClick={() =>
+              onGenerateReceipt(interval as ReceiptSpan, item.period)
+            }
+            aria-label={`生成 ${item.period} 运动分享卡`}
+          >
+            <ReceiptMiniIcon />
+            <span>生成分享卡</span>
+          </button>
+        </footer>
       </article>
     );
   }
@@ -1358,6 +1410,8 @@ const ActivityList: React.FC = () => {
   const [chartMetric, setChartMetric] = useState<ChartMetric>('hours');
   const [monthView, setMonthView] = useState<MonthViewMode>('calendar');
   const [yearView, setYearView] = useState<YearViewMode>('bar');
+  const [receiptSpan, setReceiptSpan] = useState<ReceiptSpan>('month');
+  const [receiptPeriod, setReceiptPeriod] = useState<string>('');
   const [hoveredDay, setHoveredDay] = useState<HoveredDayState | null>(null);
   const tabElementsRef = useRef<Record<IntervalType, HTMLButtonElement | null>>(
     {
@@ -1365,6 +1419,7 @@ const ActivityList: React.FC = () => {
       month: null,
       week: null,
       day: null,
+      receipt: null,
       life: null,
     }
   );
@@ -1454,6 +1509,8 @@ const ActivityList: React.FC = () => {
     (next: IntervalType, shouldFocus = false) => {
       if (next === 'day') {
         void loadRoutePreview();
+      } else if (next === 'receipt') {
+        void loadWorkoutReceipt();
       }
       setHoveredDay(null);
       setInterval(next);
@@ -1462,6 +1519,19 @@ const ActivityList: React.FC = () => {
         if (shouldFocus) el.focus();
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
+    },
+    []
+  );
+
+  const openReceiptForPeriod = useCallback(
+    (span: ReceiptSpan, rawPeriod: string) => {
+      void loadWorkoutReceipt();
+      const normalized = span === 'week' ? rawPeriod.slice(0, 10) : rawPeriod;
+      setHoveredDay(null);
+      setReceiptSpan(span);
+      setReceiptPeriod(normalized);
+      setInterval('receipt');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     []
   );
@@ -1505,7 +1575,9 @@ const ActivityList: React.FC = () => {
           >
             {interval === 'life'
               ? '人生月历 · 年度海报 · 环形年历 · 路线网格 · 历年打卡'
-              : `${summaries.length} 个周期`}
+              : interval === 'receipt'
+                ? '运动数据分享卡 · 自定义背景 · 复制与导出 PNG'
+                : `${summaries.length} 个周期`}
           </p>
         </div>
 
@@ -1722,12 +1794,36 @@ const ActivityList: React.FC = () => {
           sportType={sportFilter}
           availableYears={availableYears}
         />
+      ) : interval === 'receipt' ? (
+        <div role="tabpanel" aria-labelledby="summary-tab-receipt">
+          <Suspense
+            fallback={
+              <div
+                className="py-12 text-center text-xs"
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                加载分享卡生成器…
+              </div>
+            }
+          >
+            <WorkoutReceiptStudio
+              activities={activityData}
+              taxonomyMode={taxonomyMode}
+              sportFilter={sportFilter}
+              span={receiptSpan}
+              periodKey={receiptPeriod}
+              onSpanChange={setReceiptSpan}
+              onPeriodChange={setReceiptPeriod}
+            />
+          </Suspense>
+        </div>
       ) : interval === 'year' && yearView === 'heatmap' ? (
         <div role="tabpanel" aria-labelledby="summary-tab-year">
           <YearHeatmapWall
             summaries={summaries}
             taxonomyMode={taxonomyMode}
             onHoverDay={setHoveredDay}
+            onGenerateReceipt={openReceiptForPeriod}
           />
         </div>
       ) : (
@@ -1772,7 +1868,7 @@ const ActivityList: React.FC = () => {
             )}
 
           <div className={styles.cardGrid}>
-            {summaries.map((item, idx) => (
+            {summaries.map((item) => (
               <PeriodCard
                 key={item.period}
                 item={item}
@@ -1780,9 +1876,9 @@ const ActivityList: React.FC = () => {
                 metric={activeMetric}
                 monthView={monthView}
                 accentColor={accentColor}
-                deferRender={idx >= 6}
                 taxonomyMode={taxonomyMode}
                 onHoverDay={setHoveredDay}
+                onGenerateReceipt={openReceiptForPeriod}
               />
             ))}
           </div>
