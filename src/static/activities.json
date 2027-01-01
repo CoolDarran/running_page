@@ -10908,5 +10908,29 @@
 "device_name": "Apple Watch Series 6",
 "hr_zones": "[3170, 158, 0, 0, 0]",
 "streak": 3
+},
+{
+"run_id": 21540448658,
+"name": "Morning Crossfit",
+"distance": 0.0,
+"moving_time": "1:12:32",
+"elapsed_time": "1:12:32",
+"type": "Workout",
+"start_date": "2026-12-31 23:30:44+00:00",
+"start_date_local": "2027-01-01 07:30:44",
+"location_country": null,
+"summary_polyline": "",
+"average_heartrate": 137.0,
+"max_heartrate": 179.0,
+"average_speed": 0.0,
+"calories": 683.0,
+"elevation_gain": 0.0,
+"source": "strava",
+"subtype": "Crossfit",
+"suffer_score": 69.0,
+"device_name": "Apple Watch Series 6",
+"description": "",
+"hr_zones": "[1276, 1369, 1326, 381, 0]",
+"streak": 4
 }
 ]
